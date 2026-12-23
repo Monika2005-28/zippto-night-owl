@@ -2,8 +2,8 @@
 
 **Author:** Challagali Monika, B.Tech Data Science, Bapatla Engineering College
 
-- Live dashboard: ADD LINK
-- Report (CFO memo): ADD LINK
+- Live dashboard: https://zippto-analytics.streamlit.app/
+- Report (CFO memo):https://github.com/Monika2005-28/zippto-night-owl/blob/main/report/cfo_memo.md
 
 ## Problem
 Zippto, a 10-minute grocery app, started midnight-to-4 AM delivery in 4 cities and waived the fee for a random half of users. This project tests whether nights lose money or build a habit.
