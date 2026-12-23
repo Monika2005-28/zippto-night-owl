@@ -1,0 +1,46 @@
+question,answer,query
+Q1 Delivered orders after cleaning,"delivered_orders
+316981",SELECT count(*) AS delivered_orders FROM orders_clean;
+Q2 Net GMV by city since launch,"city,net_gmv
+Bengaluru,32123771.74
+Mumbai,29164027.49
+Gurugram,17017372.66
+Hyderabad,16815852.52","SELECT city, round(sum(gmv-refund),2) AS net_gmv FROM orders_clean WHERE since_launch GROUP BY 1 ORDER BY 2 DESC;"
+Q3 Night share of orders since launch (%),"night_share_pct
+16.89","SELECT round(100.0*avg((period='night')::INT),2) AS night_share_pct FROM orders_clean WHERE since_launch;"
+Q4 Average order value since launch,"period,aov
+night,475.08
+day,575.3","SELECT period, round(avg(gmv),2) AS aov FROM orders_clean WHERE since_launch GROUP BY 1 ORDER BY 1 DESC;"
+Q5 On-time % since launch,"period,on_time_pct
+night,80.31
+day,66.58","SELECT period, round(100.0*avg((delivered_minutes<=promised_minutes)::INT),2) AS on_time_pct FROM orders_clean WHERE since_launch GROUP BY 1 ORDER BY 1 DESC;"
+Q6 Contribution margin per order since launch,"period,cm_per_order
+night,-21.52
+day,97.17","SELECT period, round((sum(net_revenue-rider_cost-packaging)
+  - CASE WHEN period='night' THEN (SELECT sum(cost) FROM night_cost) ELSE 0 END)/count(*),2) AS cm_per_order
+FROM orders_clean WHERE since_launch GROUP BY period ORDER BY period DESC;"
+Q7 Night contribution margin per order by city (worst first),"city,night_cm_per_order
+Hyderabad,-52.14
+Gurugram,-50.65
+Mumbai,-9.41
+Bengaluru,-1.77","WITH o AS (SELECT city, count(*) n, sum(net_revenue-rider_cost-packaging) m FROM orders_clean
+           WHERE since_launch AND period='night' GROUP BY 1),
+     s AS (SELECT city, sum(cost) c FROM night_cost GROUP BY 1)
+SELECT city, round((m-c)/n,2) AS night_cm_per_order FROM o JOIN s USING (city) ORDER BY 2;"
+Q8 Night repeat rate (%),"night_repeat_pct
+85.72","SELECT round(100.0*avg((n>=2)::INT),2) AS night_repeat_pct FROM
+ (SELECT customer_id, count(*) n FROM orders_clean WHERE since_launch AND period='night' GROUP BY 1);"
+Q9 Refund rate since launch (% of GMV),"period,refund_rate_pct
+night,2.719
+day,1.81","SELECT period, round(100*sum(refund)/sum(gmv),3) AS refund_rate_pct FROM orders_clean WHERE since_launch GROUP BY 1 ORDER BY 1 DESC;"
+Q10 Duplicate order rows removed,"duplicate_rows
+3702",SELECT (SELECT count(*) FROM std_orders) - (SELECT count(*) FROM dedup) AS duplicate_rows;
+Q11 Raw rows stamped in UTC,"utc_rows
+102224",SELECT count(*) AS utc_rows FROM raw_orders WHERE created_at LIKE '%Z';
+"Q12 Night orders per assigned user since launch, and lift","free_delivery,control,lift_pct
+0.7467,0.6501,14.85","WITH u AS (SELECT e.customer_id, e.experiment_group g, count(o.order_id) n
+  FROM experiment e LEFT JOIN orders_clean o
+    ON o.customer_id=e.customer_id AND o.since_launch AND o.period='night' GROUP BY 1,2),
+a AS (SELECT g, avg(n) x FROM u GROUP BY 1)
+SELECT round(f.x,4) AS free_delivery, round(c.x,4) AS control, round(100*(f.x/c.x-1),2) AS lift_pct
+FROM a f, a c WHERE f.g='free_delivery' AND c.g='control';"
