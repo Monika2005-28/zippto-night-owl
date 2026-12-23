@@ -1,50 +1,86 @@
 from pathlib import Path
+import altair as alt
 import pandas as pd
 import streamlit as st
 
 OUT = Path(__file__).resolve().parents[1] / "outputs"
 load = lambda n: pd.read_csv(OUT / f"{n}.csv")
-w, s, x = load("weekly"), load("store_cost"), load("experiment")
-
 st.set_page_config(page_title="Zippto Night Owl", layout="wide")
-st.title("Zippto Night Owl: do late-night orders make money?")
-st.caption("Since launch (28 Sep to 22 Nov 2026). Delivered, cleaned orders. Night = 00:00 to 04:00 IST.")
+cube, nights = load("cube"), load("store_nights")
 
-cities = sorted(w.city.unique())
-pick = st.multiselect("City", cities, cities) or cities
-fee = st.slider("What if: night delivery fee (₹)", 0, 50, 25,
-                help="Assumes demand does not change when the fee changes.")
-w = w[w.city.isin(pick) & (w.week >= "2026-09-28")]
-s = s[s.city.isin(pick)]
+side = st.sidebar
+side.header("Filters")
+cities = sorted(cube.city.unique())
+city = side.multiselect("City", cities, cities)
+stores = sorted(cube[cube.city.isin(city)].store_id.unique())
+store = side.multiselect("Store (empty = all)", stores)
+bands = {"Night 00-03": range(0, 4), "Morning 04-11": range(4, 12),
+         "Afternoon 12-17": range(12, 18), "Evening 18-23": range(18, 24)}
+band = side.multiselect("Time of day (IST)", list(bands), list(bands))
+first, last = side.slider("Week (1 = 3 Aug 2026)", 1, 16, (9, 16))
+grp = side.radio("Experiment group", ["All", "free_delivery", "control"])
 
-g = w.groupby("period")[["orders", "gmv", "refunds", "net_revenue", "rider_cost", "packaging", "on_time"]].sum()
-store = s.store_cost.sum()
-cm = g.net_revenue - g.rider_cost - g.packaging
-cm["night"] -= store
-n, d = g.loc["night"], g.loc["day"]
-c = st.columns(4)
-c[0].metric("Night margin / order", f"₹{cm['night']/n.orders:.2f}")
-c[1].metric("Day margin / order", f"₹{cm['day']/d.orders:.2f}")
-c[2].metric("Night share of orders", f"{100*n.orders/(n.orders+d.orders):.1f}%")
-c[3].metric("Night result, 8 weeks", f"₹{cm['night']/1e5:.2f} lakh")
+def keep(t):
+    m = t.city.isin(city) & t.week.between(first, last)
+    return t[m & t.store_id.isin(store)] if store else t[m]
 
-st.subheader("Night margin per order by city")
-night = w[w.period == "night"].groupby("city")[["orders", "net_revenue", "rider_cost", "packaging"]].sum()
-night["actual"] = (night.net_revenue - night.rider_cost - night.packaging
-                   - s.groupby("city").store_cost.sum()) / night.orders
-current_fee = 11.577719  # average night fee actually collected
-night[f"at ₹{fee} fee"] = night.actual + fee - current_fee
-st.bar_chart(night[["actual", f"at ₹{fee} fee"]], stack=False)
+d = keep(cube)
+d = d[d.hour.isin([h for b in band for h in bands[b]])]
+if grp != "All":
+    d = d[d.grp == grp]
+if d.empty:
+    st.warning("No orders match these filters.")
+    st.stop()
+d = d.assign(period=d.hour.lt(4).map({True: "Night", False: "Day"}))
+sn = keep(nights)
 
-st.subheader("Is it becoming a habit? Weekly night orders")
-st.line_chart(w[w.period == "night"].pivot_table(index="week", columns="city", values="orders", aggfunc="sum"))
+st.title("Zippto Night Owl: which night stores pay for themselves?")
+st.caption("Delivered, cleaned orders. Margin = net revenue - rider - packaging. Store cost is shown separately.")
+tot = d[["orders", "gmv", "refunds", "margin", "on_time"]].sum()
+night = d[d.period == "Night"]
+k = st.columns(4)
+k[0].metric("Orders", f"{tot.orders:,.0f}")
+k[1].metric("Net GMV", f"₹{(tot.gmv - tot.refunds) / 1e7:.2f} Cr")
+k[2].metric("Avg order value", f"₹{tot.gmv / tot.orders:.0f}")
+k[3].metric("On-time", f"{100 * tot.on_time / tot.orders:.1f}%")
+k = st.columns(4)
+k[0].metric("Night share", f"{100 * night.orders.sum() / tot.orders:.1f}%")
+k[1].metric("Margin/order before store cost", f"₹{tot.margin / tot.orders:.2f}")
+full = grp == "All" and "Night 00-03" in band and night.orders.sum() > 0
+k[2].metric("Night margin/order after store cost",
+            f"₹{(night.margin.sum() - sn.store_cost.sum()) / night.orders.sum():.2f}" if full else "n/a")
+k[3].metric("Refund rate", f"{100 * tot.refunds / tot.gmv:.2f}%")
 
-st.subheader("Night vs day")
-t = pd.DataFrame({"Avg order value (₹)": g.gmv / g.orders,
-                  "On-time %": 100 * g.on_time / g.orders,
-                  "Refund rate %": 100 * g.refunds / g.gmv})
-st.dataframe(t.round(2))
+def bar(t, x, y, color=None):
+    enc = dict(x=alt.X(x, sort=None), y=y)
+    if color:
+        enc["color"] = color
+    st.altair_chart(alt.Chart(t).mark_bar().encode(**enc, tooltip=list(t.columns)), width="stretch")
 
-st.subheader("Free delivery experiment (all cities, per assigned user)")
-st.dataframe(x.set_index("experiment_group")[["users", "night_orders", "night_adopters", "day_orders", "cm_per_user"]].round(4))
-st.caption("Margin per user here is before night store cost.")
+over, shop, hours, exp, ans = st.tabs(["Overview", "Store break-even", "Hours", "Experiment", "Answers"])
+with over:
+    bar(d.groupby(["week", "period"], as_index=False).orders.sum(), "week:O", "orders:Q", "period:N")
+with shop:
+    if not full:
+        st.info("Select the night band and experiment group 'All' to see store break-even.")
+    else:
+        s = sn.groupby(["city", "store_id"], as_index=False)[["nights", "store_cost"]].sum()
+        s = s.merge(night.groupby("store_id", as_index=False)[["orders", "margin"]].sum(), how="left").fillna(0)
+        s["profit"] = s.margin - s.store_cost
+        s["orders_per_night"] = s.orders / s.nights
+        s["needed_per_night"] = 2300 / (s.margin / s.orders)
+        s = s.sort_values("profit")
+        st.write(f"**{(s.profit > 0).sum()} of {len(s)}** night stores cover their own cost.")
+        bar(s[["store_id", "city", "profit"]], "store_id:N", "profit:Q", "city:N")
+        st.dataframe(s.round(1), hide_index=True)
+with hours:
+    h = d.groupby(["hour", "period"], as_index=False)[["orders", "margin"]].sum()
+    h["margin_per_order"] = h.margin / h.orders
+    bar(h, "hour:O", "margin_per_order:Q", "period:N")
+    bar(h, "hour:O", "orders:Q", "period:N")
+with exp:
+    st.caption("All cities, since launch, per assigned user. Sidebar filters do not apply here.")
+    st.dataframe(load("experiment"), hide_index=True)
+with ans:
+    st.caption("Fixed answers to the 12 questions. Sidebar filters do not apply here.")
+    st.dataframe(load("answers"), hide_index=True)

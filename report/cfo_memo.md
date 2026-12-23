@@ -17,6 +17,8 @@ Nights lose money today: **-₹21.52 per night order**, against +₹97.17 by day
 | Gurugram | -₹50.65 | 23.4 |
 | Hyderabad | -₹52.14 | 22.6 |
 
+Store by store, only 1 of 16 night stores (SBEN01) covered its own cost, and only by about ₹637 over 8 weeks. All Gurugram and Hyderabad night stores lost more than ₹60,000 each.
+
 ## Is it a habit?
 - 85.7% of night customers ordered at night at least twice.
 - But total night orders fell about 10%, from 3,946 in the first week to 3,538 in the eighth.

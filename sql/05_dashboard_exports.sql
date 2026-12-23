@@ -20,3 +20,12 @@ FROM u GROUP BY 1 ORDER BY 1;
 SELECT period, since_launch, count(*) AS orders, avg(delivery_fee) AS fee, avg(discount) AS discount,
   avg((promo_code='NIGHT15')::INT) AS night15, avg(rider_cost) AS rider, avg(net_revenue) AS rev,
   sum(refund) AS refunds FROM orders_clean GROUP BY ALL ORDER BY ALL;
+-- FILE: cube
+SELECT date_diff('week', TIMESTAMP '2026-08-03', date_trunc('week',created_ist))+1 AS week,
+  o.city, store_id, hour(created_ist) AS hour, e.experiment_group AS grp, since_launch,
+  count(*) AS orders, sum(gmv) AS gmv, sum(refund) AS refunds,
+  sum(net_revenue-rider_cost-packaging) AS margin, sum((delivered_minutes<=promised_minutes)::INT) AS on_time
+FROM orders_clean o JOIN experiment e USING (customer_id) GROUP BY ALL ORDER BY ALL;
+-- FILE: store_nights
+SELECT date_diff('week', TIMESTAMP '2026-08-03', date_trunc('week',night))+1 AS week,
+  city, store_id, count(*) AS nights, sum(cost) AS store_cost FROM night_cost GROUP BY ALL ORDER BY ALL;

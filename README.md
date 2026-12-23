@@ -11,6 +11,12 @@ Zippto, a 10-minute grocery app, started midnight-to-4 AM delivery in 4 cities a
 ## Finding
 Nights lose money: **-₹21.52 per order** against **+₹97.17** by day, about ₹6.32 lakh in 8 weeks.
 
+## Dashboard
+Sidebar filters: city, store, time of day, week and experiment group. Tabs: Overview, Store break-even, Hours, Experiment, Answers.
+
+## Store-level finding
+Only **1 of 16** night stores (SBEN01, about +₹637 in 8 weeks) covers its own ₹2,300 nightly cost. All Gurugram and Hyderabad night stores lose more than ₹60,000 each.
+
 ## Data (not included in this repo)
 | File | Contents |
 |---|---|
